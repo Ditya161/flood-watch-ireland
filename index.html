@@ -4463,6 +4463,19 @@ async function loadAll() {
   if (wr.status === 'fulfilled') { warnings = normaliseWarnings(wr.value.raw, Date.now()); st.warnings = { url: wr.value.url, count: warnings.length }; } else { st.errors.push('Met Éireann warnings could not be read (' + wr.reason.message + '): none applied; check met.ie.'); st.warnings = null; }
   if (wx.status === 'fulfilled') { weather = wx.value.data; st.weather = { source: wx.value.source, url: wx.value.url, at: wx.value.at, run: wx.value.run, note: WX_NOTE }; } else { st.weather = null; st.weatherNote = 'Weather forecast unavailable (information only): ' + wx.reason.message; }
   let national = null; if (nt.status === 'fulfilled') national = nt.value; else st.nationalNote = 'National gauges unavailable: ' + nt.reason.message;
+  // OPW's 48-hour files can lag the live map by a few hours: use the newer of the two OPW readings for each town gauge
+  // (same OPW source and the same OD datum; a jump of more than 0.5 m between them is not trusted)
+  if (national && Array.isArray(national.stations)) {
+    const byRef = Object.fromEntries(national.stations.map(x => [String(x.ref), x])); let newer = 0;
+    summary.towns.forEach(t => { const g = String(t.gauge_ref), n = byRef[g], cur = live[g];
+      if (!n || !n.time || !isFinite(n.level_m)) return;
+      const tn = Date.parse(n.time), tc = cur && cur.time ? Date.parse(cur.time) : NaN;
+      if (cur && cur.level_m != null && isFinite(tc) && !(tn > tc)) return;
+      if (cur && cur.level_m != null && Math.abs(n.level_m - cur.level_m) > 0.5) return;
+      live[g] = Object.assign({}, cur || {}, { level_m: n.level_m, time: n.time, quality: null, via: 'OPW waterlevel.ie live map (geojson/latest, OD sensor), newer than the 48-hour file', url: national.url, last24h: (cur && cur.last24h) || [] });
+      newer++; });
+    if (newer && st.levels) st.levels.newerFromMap = newer;
+  }
   return { rows, summary, S, live, forecast, warnings, weather, national, status: st };
 }
 function plan(opts = {}) { return computePlan(LIVE.rows, LIVE.S, LIVE.live, LIVE.forecast, LIVE.warnings, opts); }
@@ -6088,7 +6101,9 @@ async function ask(q) {
     const cards = CARD_TOWNS ? CARD_TOWNS.map(townCardHTML).join('') : '';
     pending.classList.toggle('has-card', !!cards);
     const whyTxt = cards ? summary.replace(/^[🟢🟠🔴⚪] \*\*.+? is at [A-Z]+ today\*\*:.*$/gmu, '').replace(/\n*———\n*/g, '\n\n').trim() : '';
-    pending.innerHTML = cards + (cards ? (whyTxt ? `<div class="tc-why"><div class="tc-wh">Why</div>${md(whyTxt)}</div>` : '') : md(summary)) + (details ? `<details class="more"><summary>Show details</summary>${md(details)}</details>` : '') + `<div class="meta">${ICON.check} ${esc(footTxt || 'computed from live data')}${LIVE.plan.usesRehearsal ? ' · <b>rehearsal values</b>' : ''} · <button class="say" type="button">${ICON.volOn} Listen</button></div><div class="aiexp"></div>`;
+    const gtx = (LIVE.plan.towns || []).map(t => t.liveTime).filter(Boolean).sort().at(-1);
+    const stampHTML = (!/^🕒/.test(summary) && /^Live data read/.test(footTxt)) ? `<p class="stamp" style="margin:0 0 8px;font-style:italic;color:#4A5866">🕒 Read ${esc(LIVE.status.fetchedAtLocal)} (Irish time)${gtx ? ` · latest OPW gauge reading ${esc(ftime(gtx))}` : ''}</p>` : '';
+    pending.innerHTML = stampHTML + cards + (cards ? (whyTxt ? `<div class="tc-why"><div class="tc-wh">Why</div>${md(whyTxt)}</div>` : '') : md(summary)) + (details ? `<details class="more"><summary>Show details</summary>${md(details)}</details>` : '') + `<div class="meta">${ICON.check} ${esc(footTxt || 'computed from live data')}${LIVE.plan.usesRehearsal ? ' · <b>rehearsal values</b>' : ''} · <button class="say" type="button">${ICON.volOn} Listen</button></div><div class="aiexp"></div>`;
     pending.querySelector('.say').onclick = () => speakText(summary);
     if (SPEAK) speakText(summary);
     if (!SERVER_URL) return;
