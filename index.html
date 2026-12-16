@@ -5908,7 +5908,8 @@ function localAnswer(q) {
   const head = nB.length || nS.length
     ? `⚠ **${nB.length + nS.length} town${nB.length + nS.length === 1 ? ' needs' : 's need'} action today:**\n${[...nB, ...nS].map(t => `- ${emo[t.level]} **${t.town}**: ${doTxt(t)}`).join('\n')}${nN.length ? `\n\nThe other ${nN.length} town${nN.length > 1 ? 's are' : ' is'} Normal.` : ''}`
     : `✅ **All ${T.length} towns are Normal today: no action needed.** Every river is below its Standby line and no orange/red rain warning applies.${close[0] ? ` Closest: **${close[0].town}** at ${pctToStandby(close[0])}% of the way to Standby.` : ''}`;
-  return head + (nU.length ? `\n\n⚪ **Check by hand:** ${nU.map(t => t.town).join(', ')} (no usable reading or forecast).` : '') + rehAll +
+  const stamp = `🕒 *Read ${when} (Irish time)${st.levels && gt ? ` · latest OPW gauge reading ${ftime(gt)}` : ''}*\n\n`;
+  return stamp + head + (nU.length ? `\n\n⚪ **Check by hand:** ${nU.map(t => t.town).join(', ')} (no usable reading or forecast).` : '') + rehAll +
     `\n\n<<DETAILS>>\n${T.map(t => `- ${emo[t.level]} **${t.town}** (${t.river}): ${why(t)}`).join('\n')}\n\n**Crews:** ${P.crews.map(c => `${c.name} → ${c.towns.join(', ') || 'none'}`).join(' · ')} · **Mobile pumps out:** ${PUMP_POOL - P.pumpsLeft} of ${PUMP_POOL}` +
     (P.areaManagerFlags.length ? `\n\n**📣 Tell the Area Manager:** ${P.areaManagerFlags.map(f => f.town + ': ' + f.flags.join('; ')).join(' · ')}` : '') +
     `\n\n**Weather:** ${!LIVE.status.warnings ? 'warnings could not be read' : LIVE.warnings.length ? LIVE.warnings.map(w => `${w.level} ${w.type} for ${w.counties.join(', ')}`).join('; ') : 'no Met Éireann warnings'}` + srcErr + foot;
